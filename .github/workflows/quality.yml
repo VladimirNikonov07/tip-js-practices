@@ -47,7 +47,7 @@ jobs:
       - name: Check the starter baseline
         run: |
           mkdir -p "$RUNNER_TEMP/starter"
-          git archive 322f98b948d719ccb1867f8bc64883b357e66b47 practice-13 | tar -x -C "$RUNNER_TEMP/starter"
+          git -C "$GITHUB_WORKSPACE" archive 322f98b948d719ccb1867f8bc64883b357e66b47 practice-13 | tar -x -C "$RUNNER_TEMP/starter"
           cd "$RUNNER_TEMP/starter/practice-13"
           ln -s "$GITHUB_WORKSPACE/practice-13/node_modules" node_modules
           npm test
