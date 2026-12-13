@@ -4,7 +4,7 @@ on:
   push:
     branches: [kr5-tip-pr13-pr14]
   pull_request:
-    paths: ["practice-13/**", "practice-14/**", ".github/workflows/quality.yml"]
+    paths: ["kr 5/**", ".github/workflows/quality.yml"]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: practice-13
+        working-directory: "kr 5/practice-13"
     services:
       postgres:
         image: postgres:17-alpine
@@ -42,14 +42,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: practice-13/package-lock.json
+          cache-dependency-path: "kr 5/practice-13/package-lock.json"
       - run: npm ci
       - name: Check the starter baseline
         run: |
           mkdir -p "$RUNNER_TEMP/starter"
           git -C "$GITHUB_WORKSPACE" archive 322f98b948d719ccb1867f8bc64883b357e66b47 practice-13 | tar -x -C "$RUNNER_TEMP/starter"
           cd "$RUNNER_TEMP/starter/practice-13"
-          ln -s "$GITHUB_WORKSPACE/practice-13/node_modules" node_modules
+          ln -s "$GITHUB_WORKSPACE/kr 5/practice-13/node_modules" node_modules
           npm test
           if npm run check:markers; then exit 1; fi
           if npm run test:coverage; then echo 'Baseline coverage reached the thresholds'; fi
@@ -110,7 +110,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: practice-14
+        working-directory: "kr 5/practice-14"
     services:
       postgres:
         image: postgres:17-alpine
@@ -137,7 +137,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: practice-14/package-lock.json
+          cache-dependency-path: "kr 5/practice-14/package-lock.json"
       - run: npm ci
       - run: npm run release:check
       - name: Build and start the two Docker Compose services
@@ -206,4 +206,16 @@ jobs:
         with:
           name: practice-14-release-tag
           path: ${{ runner.temp }}/practice-14-v1.0.0.bundle
+          if-no-files-found: error
+
+  package-kr5:
+    needs: [practice-13, practice-14]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/upload-artifact@v6
+        with:
+          name: "kr 5"
+          path: "kr 5/"
+          include-hidden-files: true
           if-no-files-found: error
