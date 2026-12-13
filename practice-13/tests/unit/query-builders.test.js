@@ -45,7 +45,24 @@ test('UPDATE использует фиксированный порядок не
   );
 });
 
-test.todo('escapeLikePattern экранирует %, _ и обратную косую черту');
-test.todo('SELECT не помещает пользовательский q в SQL-текст');
-test.todo('UPDATE одного completed сохраняет значение false');
-test.todo('UPDATE отклоняет пустой и неизвестный набор изменений');
+test('escapeLikePattern экранирует %, _ и обратную косую черту', () => {
+  assert.equal(escapeLikePattern('100%_\\'), '100\\%\\_\\\\');
+});
+
+test('SELECT передаёт пользовательский q отдельно от SQL-текста', () => {
+  const query = buildListTasksQuery({ ...empty, q: "План О'Брайена" });
+  assert.ok(!query.text.includes("План О'Брайена"));
+  assert.match(query.text, /ILIKE \$1\b/i);
+  assert.deepEqual(query.values, ["%План О'Брайена%"]);
+});
+
+test('UPDATE одного completed сохраняет значение false', () => {
+  const query = buildUpdateTaskQuery(4, { completed: false });
+  assert.deepEqual(query.values, [false, 4]);
+  assert.match(compact(query.text), /SET completed = \$1 WHERE id = \$2/i);
+});
+
+test('UPDATE отклоняет пустой и неизвестный набор изменений', () => {
+  assert.throws(() => buildUpdateTaskQuery(4, {}), /хотя бы одно поле/);
+  assert.throws(() => buildUpdateTaskQuery(4, { id: 7 }), /Неизвестное поле изменения: id/);
+});

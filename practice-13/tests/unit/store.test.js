@@ -87,4 +87,28 @@ test('reset выполняет COMMIT одним client и освобождае�
   assert.equal(releases, 1);
 });
 
-test.todo('reset при ошибке выполняет ROLLBACK, release и пробрасывает исходную ошибку');
+test('reset при ошибке выполняет ROLLBACK, release и пробрасывает исходную ошибку', async () => {
+  const failure = Object.assign(new Error('Ошибка второй операции'), { code: '23503' });
+  const calls = [];
+  const client = {
+    async query(text) {
+      calls.push(text);
+      if (text === 'DELETE FROM public.categories') {
+        throw failure;
+      }
+      return result();
+    },
+    release() {
+      calls.push('release');
+    },
+  };
+  const pool = { query: async () => result(), connect: async () => client };
+  await assert.rejects(createPostgresStore(pool).reset(), (error) => error === failure);
+  assert.deepEqual(calls, [
+    'BEGIN',
+    'DELETE FROM public.tasks',
+    'DELETE FROM public.categories',
+    'ROLLBACK',
+    'release',
+  ]);
+});

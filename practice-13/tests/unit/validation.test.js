@@ -67,7 +67,55 @@ test('validateTaskInput сохраняет false при частичном об�
   );
 });
 
-test.todo('validateTaskInput отклоняет не-объект, массив и null');
-test.todo('validateTaskInput сообщает обязательные и неизвестные поля POST');
-test.todo('validateTaskInput отклоняет пустой PATCH и несуществующую категорию');
-test.todo('validateTaskInput проверяет границы title, priority и тип completed');
+function assertInvalid(value, partial, field, message) {
+  assert.throws(
+    () => validateTaskInput(value, { partial, categoryIds: categories }),
+    (error) =>
+      error instanceof ApiError &&
+      error.status === 400 &&
+      error.code === 'VALIDATION_ERROR' &&
+      message.test(field ? error.details?.[field] : error.message),
+  );
+}
+
+test('validateTaskInput отклоняет не-объект, массив и null', () => {
+  for (const value of [null, [], 'задача', 42, new Date(0)]) {
+    assertInvalid(value, false, null, /JSON-объект/);
+  }
+});
+
+test('validateTaskInput сообщает обязательные и неизвестные поля POST', () => {
+  assert.throws(
+    () => validateTaskInput({ extra: 1 }, { categoryIds: categories }),
+    (error) =>
+      error instanceof ApiError &&
+      error.code === 'VALIDATION_ERROR' &&
+      ['title', 'priority', 'categoryId'].every((name) =>
+        /обязательно/.test(error.details[name]),
+      ) &&
+      /Неизвестное/.test(error.details.extra),
+  );
+});
+
+test('validateTaskInput отклоняет пустой PATCH и несуществующую категорию', () => {
+  assertInvalid({}, true, 'body', /хотя бы одно/);
+  assertInvalid({ categoryId: 99 }, true, 'categoryId', /не найдена/);
+});
+
+test('validateTaskInput проверяет границы title, priority, completed и categoryId', () => {
+  for (const title of ['x', 'x'.repeat(100)]) {
+    assert.deepEqual(validateTaskInput({ title }, { partial: true, categoryIds: categories }), {
+      title,
+    });
+  }
+  for (const title of ['', '  ', 'x'.repeat(101), 42]) {
+    assertInvalid({ title }, true, 'title', /Длина|строкой/);
+  }
+  for (const priority of ['urgent', 1]) {
+    assertInvalid({ priority }, true, 'priority', /low, medium или high/);
+  }
+  assertInvalid({ completed: 'false' }, true, 'completed', /boolean/);
+  for (const categoryId of [0, 2147483648, '1']) {
+    assertInvalid({ categoryId }, true, 'categoryId', /integer PostgreSQL/);
+  }
+});

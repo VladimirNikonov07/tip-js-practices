@@ -25,7 +25,13 @@ test('health подтверждает БД и не раскрывает Express'
   await withApi({ store: createFakeStore() }, async (origin) => {
     const { response, body } = await request(origin, '/api/health');
     assert.equal(response.status, 200);
-    assert.deepEqual(body, { data: { status: 'ok', database: 'connected' } });
+    assert.equal(body.data.status, 'ok');
+    assert.equal(body.data.database, 'connected');
+    assert.ok(Number.isFinite(body.data.uptime) && body.data.uptime >= 0);
+    assert.ok(Number.isInteger(body.data.memory.rssBytes) && body.data.memory.rssBytes > 0);
+    assert.ok(
+      Number.isInteger(body.data.memory.heapUsedBytes) && body.data.memory.heapUsedBytes > 0,
+    );
     assert.equal(response.headers.get('x-powered-by'), null);
     assert.equal(response.headers.get('cache-control'), 'no-store');
   });

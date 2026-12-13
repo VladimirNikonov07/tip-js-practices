@@ -17,7 +17,7 @@ assert.equal(ready.response.status, 200);
 assert.equal(ready.body.status, 'ready');
 assert.equal(typeof ready.body.version, 'string');
 
-const tasks = await get('/api/tasks?limit=1');
+const tasks = await get('/api/tasks');
 assert.equal(tasks.response.status, 200);
 assert.ok(Array.isArray(tasks.body.data));
 

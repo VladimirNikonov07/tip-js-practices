@@ -1,0 +1,195 @@
+name: TIP-JS practices 13 and 14
+
+on:
+  push:
+    branches: [kr5-tip-pr13-pr14]
+  pull_request:
+    paths: ["practice-13/**", "practice-14/**", ".github/workflows/quality.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  practice-13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: practice-13
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: tip_tasks_test
+          POSTGRES_USER: tip_app
+          POSTGRES_PASSWORD: tip_password
+        options: >-
+          --health-cmd "pg_isready -U tip_app -d tip_tasks_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: postgresql://tip_app:tip_password@127.0.0.1:5432/tip_tasks_test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: practice-13/package-lock.json
+      - run: npm ci
+      - name: Check the starter baseline
+        run: |
+          mkdir -p "$RUNNER_TEMP/starter"
+          git archive 322f98b948d719ccb1867f8bc64883b357e66b47 practice-13 | tar -x -C "$RUNNER_TEMP/starter"
+          cd "$RUNNER_TEMP/starter/practice-13"
+          ln -s "$GITHUB_WORKSPACE/practice-13/node_modules" node_modules
+          npm test
+          if npm run check:markers; then exit 1; fi
+          if npm run test:coverage; then echo 'Baseline coverage reached the thresholds'; fi
+      - run: npm run quality
+      - name: Verify variant 7 with a temporary mutation
+        run: |
+          backup=$(mktemp)
+          cp src/errors.js "$backup"
+          trap 'cp "$backup" src/errors.js; rm "$backup"' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('src/errors.js')
+          original = path.read_text()
+          before = "'Внутренняя ошибка API.'"
+          assert original.count(before) == 1
+          path.write_text(original.replace(before, 'error.message'))
+          PY
+          if node --test --test-name-pattern='вариант 7' tests/integration/api.test.js; then exit 1; fi
+          cp "$backup" src/errors.js
+          node --test --test-name-pattern='вариант 7' tests/integration/api.test.js
+      - name: Prepare the test schema and seed
+        env:
+          TEST_DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$TEST_DB_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U tip_app -d tip_tasks_test < sql/01_schema.sql
+          docker exec -i "$TEST_DB_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U tip_app -d tip_tasks_test < sql/02_seed.sql
+      - name: Confirm the SQL transaction rolls back
+        env:
+          TEST_DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence"
+          {
+            printf '%s\n' '$ psql -X -f sql/transaction.sql'
+            docker exec -i "$TEST_DB_CONTAINER" psql -X -U tip_app -d tip_tasks_test < sql/transaction.sql
+          } 2>&1 | tee "$RUNNER_TEMP/evidence/01-rollback.txt"
+      - name: Run the actual HTTP and PostgreSQL integration test
+        run: |
+          {
+            printf '%s\n' '$ npm run test:db'
+            npm run test:db
+          } 2>&1 | tee "$RUNNER_TEMP/evidence/02-integration.txt"
+      - name: Capture terminal evidence
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xterm xvfb xauth imagemagick x11-utils
+          bash "$GITHUB_WORKSPACE/.github/scripts/capture-terminal.sh" "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kr5-evidence-13
+          path: |
+            ${{ runner.temp }}/evidence/*.txt
+            ${{ runner.temp }}/screenshots/*.png
+          if-no-files-found: error
+
+  practice-14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+        working-directory: practice-14
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: tip_tasks_test
+          POSTGRES_USER: tip_app
+          POSTGRES_PASSWORD: tip_password
+        options: >-
+          --health-cmd "pg_isready -U tip_app -d tip_tasks_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: postgresql://tip_app:tip_password@127.0.0.1:5432/tip_tasks_test
+      COMPOSE_PROJECT_NAME: tip-kr5
+      POSTGRES_PASSWORD: compose_tip_test
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: practice-14/package-lock.json
+      - run: npm ci
+      - run: npm run release:check
+      - name: Build and start the two Docker Compose services
+        run: |
+          docker build --check .
+          docker compose up --build --wait --wait-timeout 120
+          test "$(docker compose exec -T api id -u)" -ne 0
+          mkdir -p "$RUNNER_TEMP/evidence"
+          {
+            printf '%s\n' '$ docker ps --filter label=com.docker.compose.project=tip-kr5'
+            docker ps --filter label=com.docker.compose.project=tip-kr5 \
+              --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+          } | tee "$RUNNER_TEMP/evidence/03-docker.txt"
+      - name: Check the API health response and request log
+        run: |
+          npm run smoke
+          headers=$(mktemp)
+          {
+            printf '%s\n' '$ curl -fsS http://localhost:5505/api/health | jq .'
+            curl -fsS -D "$headers" http://localhost:5505/api/health | jq -e \
+              'select(.data.status == "ok" and .data.uptime >= 0 and .data.memory.rssBytes > 0)'
+            request_id=$(awk 'tolower($1) == "x-request-id:" {gsub(/\r/,"",$2); print $2}' "$headers")
+            test -n "$request_id"
+            printf 'X-Request-Id: %s\n' "$request_id"
+            printf '%s\n' '$ docker compose logs --no-color --no-log-prefix api'
+            docker compose logs --no-color --no-log-prefix api |
+              jq -sce --arg id "$request_id" 'map(select(.requestId == $id and .status == 200 and .path == "/api/health")) | last'
+          } | tee "$RUNNER_TEMP/evidence/04-health.txt"
+      - name: Verify persistence and readiness after a database interruption
+        run: |
+          url=http://127.0.0.1:5505
+          record=$(curl -fsS -H 'Content-Type: application/json' -d '{"title":"CI persistence","priority":"low","categoryId":1}' "$url/api/tasks")
+          id=$(jq -er '.data.id' <<< "$record")
+          docker compose restart api
+          curl --retry 10 --retry-all-errors --retry-delay 1 -fsS "$url/api/tasks/$id" |
+            jq -e '.data.title == "CI persistence"'
+          curl -fsS -X DELETE "$url/api/tasks/$id"
+          docker compose stop db
+          curl -fsS "$url/health/live" | jq -e '.status == "ok"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/health/ready")" = 503
+          docker compose up --wait --wait-timeout 120
+          npm run smoke
+      - name: Stop the test containers
+        if: always()
+        run: docker compose down
+      - name: Capture terminal evidence
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xterm xvfb xauth imagemagick x11-utils
+          bash "$GITHUB_WORKSPACE/.github/scripts/capture-terminal.sh" "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kr5-evidence-14
+          path: |
+            ${{ runner.temp }}/evidence/*.txt
+            ${{ runner.temp }}/screenshots/*.png
+          if-no-files-found: error

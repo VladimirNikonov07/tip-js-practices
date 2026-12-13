@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { ApiError } from './errors.js';
+import { apiHealthResponse } from './health.js';
 import { jsonBody } from './json-body.js';
 import { requireTask } from './task-resource.js';
 import { validateTaskInput } from './task-validation.js';
@@ -16,7 +17,7 @@ export function createRouter(store, { enableDebugReset = false } = {}) {
     if (!(await store.ping())) {
       throw new Error('Некорректный ответ проверки БД.');
     }
-    res.json({ data: { status: 'ok', database: 'connected' } });
+    res.json(apiHealthResponse());
   });
 
   router.get('/categories', async (req, res) => {
