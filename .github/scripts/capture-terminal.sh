@@ -9,7 +9,7 @@ for input in "$logs"/*.txt; do
   name=$(basename "$input" .txt)
   xvfb-run -a -s '-screen 0 1600x800x24' bash -c '
     set -euo pipefail
-    xterm -title KR5-Evidence -geometry 155x30+0+0 -fa "DejaVu Sans Mono" -fs 12 \
+    xterm -title KR5-Evidence -geometry 94x26+0+0 -fa "DejaVu Sans Mono" -fs 12 \
       -bg "#14202b" -fg "#f6f8fa" -bc -e bash -c "cat \"\$1\"; sleep 15" bash "$1" &
     terminal=$!
     trap "kill $terminal 2>/dev/null || true" EXIT
@@ -24,4 +24,5 @@ for input in "$logs"/*.txt; do
     done
     exit 1
   ' bash "$input" "$images/$name.png"
+  convert "$images/$name.png" -trim +repage -bordercolor '#14202b' -border 8 "$images/$name.png"
 done
