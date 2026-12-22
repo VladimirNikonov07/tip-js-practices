@@ -1,0 +1,1 @@
+async function readRoutes(req,send,store){if(req.method!=='GET')return false;if(req.url==='/api/tasks'){send(200,store.all());return true;}const match=/^\/api\/tasks\/(\d+)$/.exec(req.url);if(match){const task=store.get(Number(match[1]));send(task?200:404,task||{error:'Task not found'});return true;}return false;}module.exports={readRoutes};
