@@ -1,0 +1,1 @@
+async function jsonBody(req){let body='';for await(const chunk of req){body+=chunk;if(body.length>100000)throw Object.assign(new Error('Body too large'),{status:413});}try{return JSON.parse(body);}catch{throw Object.assign(new Error('Invalid JSON'),{status:400});}}module.exports={jsonBody};
