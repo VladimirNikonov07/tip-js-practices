@@ -1,0 +1,1 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {createStore}=require('./store');test('сохранение и чтение задачи',()=>{const store=createStore();store.update(4,{completed:true});assert.equal(store.get(4).completed,true);store.close();});
