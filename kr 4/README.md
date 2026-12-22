@@ -1,0 +1,2 @@
+# КР4 ТИП — задания 1–4
+Node.js 22+, SQLite (node:sqlite). Запуск: npm start. Проверка PATCH: curl -i -X PATCH http://localhost:3000/api/tasks/4 -H "Content-Type: application/json" -d '{"completed":true}'. Тест: npm test. Генератор SQL: npm run sql-log. SQL схема и выборка: 01_schema.sql, 02_seed.sql, 03_queries.sql. Важно: это самостоятельная компактная реализация по требованиям КР4, а не оригинальные файлы ПР10–12.
